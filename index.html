@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>消費カロリー記録</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #12100f;
+    --bg-elevated: #1c1918;
+    --card: #211d1b;
+    --ember: #ff7a3d;
+    --ember-dim: #b8552a;
+    --ember-glow: rgba(255, 122, 61, 0.18);
+    --text: #f2ede6;
+    --text-dim: #a89f96;
+    --text-faint: #6e655c;
+    --border: #322c28;
+    --good: #6fcf97;
+    --danger: #e5675a;
+    --radius: 16px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100vh;
+    padding-top: calc(var(--safe-top) + 20px);
+    padding-bottom: calc(var(--safe-bottom) + 32px);
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .wrap { max-width: 480px; margin: 0 auto; }
+
+  header {
+    margin-bottom: 24px;
+  }
+  header .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: var(--ember);
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  header h1 {
+    font-size: 26px;
+    font-weight: 800;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  .form-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .field { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .field label {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  input[type="date"], input[type="number"] {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 12px 12px;
+    font-size: 16px;
+    width: 100%;
+    font-family: inherit;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--ember);
+    box-shadow: 0 0 0 3px var(--ember-glow);
+  }
+
+  .btn-add {
+    width: 100%;
+    background: var(--ember);
+    color: #1a1210;
+    border: none;
+    border-radius: 12px;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+  }
+  .btn-add:active { transform: scale(0.98); }
+
+  .summary-hero {
+    background: linear-gradient(155deg, #2a2119, var(--card) 60%);
+    border: 1px solid var(--border);
+  }
+  .summary-hero .month-label {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .summary-hero .kcal-total {
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .summary-hero .kcal-total span { font-size: 16px; font-weight: 600; color: var(--text-dim); }
+  .kg-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+  }
+  .kg-line .kg-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--good);
+  }
+  .kg-line .kg-caption {
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+
+  .month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .month-nav button {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .month-nav button:disabled { opacity: 0.3; }
+
+  h2.section-title {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-faint);
+    font-weight: 700;
+    margin: 22px 0 10px 2px;
+  }
+
+  .chart-box { position: relative; height: 180px; width: 100%; }
+
+  .record {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .record:last-child { border-bottom: none; }
+  .record .date {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .record .date .weekday {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-faint);
+    margin-left: 4px;
+  }
+  .record .kcal {
+    font-size: 15px;
+    color: var(--ember);
+    font-weight: 700;
+    margin-left: auto;
+    margin-right: 14px;
+  }
+  .record .del {
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px 6px;
+  }
+  .record .del:active { color: var(--danger); }
+
+  .empty {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 14px;
+    padding: 24px 0;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: calc(var(--safe-bottom) + 20px);
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--ember);
+    color: #1a1210;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Calorie Burn Log</div>
+    <h1>消費カロリー記録</h1>
+  </header>
+
+  <div class="card">
+    <div class="form-row">
+      <div class="field">
+        <label for="dateInput">日付</label>
+        <input type="date" id="dateInput">
+      </div>
+      <div class="field">
+        <label for="kcalInput">消費カロリー (kcal)</label>
+        <input type="number" id="kcalInput" placeholder="例: 350" inputmode="numeric" min="0">
+      </div>
+    </div>
+    <button class="btn-add" id="addBtn">記録を追加</button>
+  </div>
+
+  <div class="card summary-hero">
+    <div class="month-nav">
+      <button id="prevMonth" aria-label="前の月">‹</button>
+      <div class="month-label" id="monthLabel">2026年7月</div>
+      <button id="nextMonth" aria-label="次の月">›</button>
+    </div>
+    <div class="kcal-total"><span id="monthTotal">0</span> <span>kcal</span></div>
+    <div class="kg-line">
+      <div class="kg-value" id="kgValue">0.00 kg</div>
+      <div class="kg-caption">相当（7,200kcal ÷ 1kg換算）</div>
+    </div>
+  </div>
+
+  <h2 class="section-title">月別グラフ</h2>
+  <div class="card">
+    <div class="chart-box"><canvas id="monthlyChart"></canvas></div>
+  </div>
+
+  <h2 class="section-title">記録一覧（<span id="listMonthLabel"></span>）</h2>
+  <div class="card" id="recordListCard">
+    <div id="recordList"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'calorieBurnRecords';
+const KCAL_PER_KG = 7200;
+
+function loadRecords() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function saveRecords(records) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+}
+
+let records = loadRecords();
+
+function todayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const dateInput = document.getElementById('dateInput');
+const kcalInput = document.getElementById('kcalInput');
+const addBtn = document.getElementById('addBtn');
+const toast = document.getElementById('toast');
+
+dateInput.value = todayStr();
+
+let viewDate = new Date();
+viewDate.setDate(1);
+
+function monthKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+function recordMonthKey(dateStr) {
+  return dateStr.slice(0, 7);
+}
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 1400);
+}
+
+function addRecord() {
+  const date = dateInput.value;
+  const kcal = parseFloat(kcalInput.value);
+  if (!date) { showToast('日付を選択してください'); return; }
+  if (isNaN(kcal) || kcal <= 0) { showToast('カロリーを入力してください'); return; }
+
+  records.push({ id: Date.now(), date, kcal });
+  saveRecords(records);
+  kcalInput.value = '';
+  viewDate = new Date(date + 'T00:00:00');
+  viewDate.setDate(1);
+  render();
+  showToast('記録を追加しました');
+}
+
+function deleteRecord(id) {
+  records = records.filter(r => r.id !== id);
+  saveRecords(records);
+  render();
+}
+
+function formatMonthLabel(date) {
+  return `${date.getFullYear()}年${date.getMonth() + 1}月`;
+}
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+function render() {
+  const key = monthKey(viewDate);
+  document.getElementById('monthLabel').textContent = formatMonthLabel(viewDate);
+  document.getElementById('listMonthLabel').textContent = formatMonthLabel(viewDate);
+
+  // next month disabled if it's beyond current real month
+  const now = new Date();
+  const isCurrentOrFuture = viewDate.getFullYear() > now.getFullYear() ||
+    (viewDate.getFullYear() === now.getFullYear() && viewDate.getMonth() >= now.getMonth());
+  document.getElementById('nextMonth').disabled = isCurrentOrFuture;
+
+  const monthRecords = records
+    .filter(r => recordMonthKey(r.date) === key)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+  const total = monthRecords.reduce((sum, r) => sum + r.kcal, 0);
+  document.getElementById('monthTotal').textContent = total.toLocaleString();
+  document.getElementById('kgValue').textContent = (total / KCAL_PER_KG).toFixed(2) + ' kg';
+
+  const listEl = document.getElementById('recordList');
+  if (monthRecords.length === 0) {
+    listEl.innerHTML = '<div class="empty">この月の記録はまだありません</div>';
+  } else {
+    listEl.innerHTML = monthRecords.map(r => {
+      const d = new Date(r.date + 'T00:00:00');
+      const wd = WEEKDAYS[d.getDay()];
+      const dayLabel = `${d.getMonth() + 1}/${d.getDate()}`;
+      return `
+        <div class="record">
+          <div class="date">${dayLabel}<span class="weekday">(${wd})</span></div>
+          <div class="kcal">${r.kcal.toLocaleString()} kcal</div>
+          <button class="del" onclick="deleteRecord(${r.id})" aria-label="削除">×</button>
+        </div>`;
+    }).join('');
+  }
+
+  renderChart();
+}
+
+let chartInstance = null;
+function renderChart() {
+  // build last 6 months ending at viewDate's month
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(viewDate.getFullYear(), viewDate.getMonth() - i, 1);
+    months.push(d);
+  }
+  const labels = months.map(d => `${d.getMonth() + 1}月`);
+  const totals = months.map(d => {
+    const k = monthKey(d);
+    return records.filter(r => recordMonthKey(r.date) === k).reduce((s, r) => s + r.kcal, 0);
+  });
+
+  const ctx = document.getElementById('monthlyChart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: totals,
+        backgroundColor: labels.map((l, i) => i === labels.length - 1 ? '#ff7a3d' : '#5a4a3f'),
+        borderRadius: 6,
+        maxBarThickness: 28
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#a89f96' } },
+        y: { beginAtZero: true, grid: { color: '#322c28' }, ticks: { color: '#a89f96' } }
+      }
+    }
+  });
+}
+
+addBtn.addEventListener('click', addRecord);
+document.getElementById('prevMonth').addEventListener('click', () => {
+  viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1);
+  render();
+});
+document.getElementById('nextMonth').addEventListener('click', () => {
+  viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1);
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
